@@ -1,0 +1,497 @@
+// Source Code of Menstruation Tracker and Health Care 
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+// STRUCTURES
+typedef struct Woman
+{
+    char id[20];
+    char name[50];
+    int dob_day, dob_month, dob_year;
+    int lpd_day, lpd_month, lpd_year;
+    int age;
+    int cycleLength;
+    struct Woman *next;
+} Woman;
+
+typedef struct Man
+{
+    char name[50];
+    char partnerID[20];
+} Man;
+
+Woman *head = NULL; // Global Variable
+
+// FUNCTION DECLARATIONS
+void flushInput();
+int calculateAge(int year);
+int daysInMonth(int month, int year);
+void loadWomenFromFile();
+void saveWomenToFile();
+void registerWoman();
+void checkWomanStatus();
+void womanMenu();
+void manMenu();
+void maleSupportMenu(char partnerID[]);
+void viewReminder(char partnerID[]);
+void calculateNextPeriod(Woman *w);
+void ovulationPrediction(Woman *w);
+void healthTips();
+void pcodCheck();
+void infoAboutMenstruation();
+void explainMoodSwings();
+void supportTips();
+void dietTips();
+void generateWomanIDFromDetails(char *id, char *name, int day, int month);
+void mainMenu();
+
+// ----------------- MEN DATA FILE HANDLING -----------------
+void saveManToFile(Man m)
+{
+    FILE *fp = fopen("men_data.txt", "a");
+    if (!fp)
+    {
+        printf("Error saving men data.\n");
+        return;
+    }
+    fprintf(fp, "%s,%s\n", m.name, m.partnerID);
+    fclose(fp);
+}
+
+void loadMenFromFile()
+{
+    FILE *fp = fopen("men_data.txt", "r");
+    if (!fp)
+        return;
+
+    char name[50], partnerID[20];
+    while (fscanf(fp, "%[^,],%[^\n]\n", name, partnerID) == 2)
+    {
+        // Optionally print loaded men
+    }
+    fclose(fp);
+}
+
+// MAIN FUNCTION
+int main()
+{
+    loadWomenFromFile();
+    loadMenFromFile();
+    mainMenu();
+    saveWomenToFile();
+    return 0;
+}
+
+// MAIN MENU
+void mainMenu()
+{
+    int choice;
+    while (1)
+    {
+        printf("\n--- Menstrual Health Tracker ---\n");
+        printf("1. Login as Woman\n2. Login as Man\n3. Exit\n");
+        printf("Enter choice: ");
+        scanf("%d", &choice);
+        flushInput();
+
+        switch (choice)
+        {
+        case 1:
+            womanMenu();
+            break;
+        case 2:
+            manMenu();
+            break;
+        case 3:
+            saveWomenToFile();
+            printf("Thank you!\n");
+            exit(0);
+        default:
+            printf("Invalid choice. Try again.\n");
+        }
+    }
+}
+
+// FLUSH INPUT BUFFER
+void flushInput()
+{
+    int c;
+    while ((c = getchar()) != '\n' && c != EOF)
+        ;
+}
+
+// AGE CALCULATION
+int calculateAge(int year)
+{
+    time_t t = time(NULL);
+    struct tm tm = *localtime(&t);
+    return tm.tm_year + 1900 - year;
+}
+
+// DAYS IN MONTH
+int daysInMonth(int month, int year)
+{
+    int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    if (month == 2 && ((year % 4 == 0 && year % 100 != 0) || year % 400 == 0))
+        return 29;
+    return days[month - 1];
+}
+
+// LOAD WOMEN DATA
+void loadWomenFromFile()
+{
+    FILE *fp = fopen("women_data.txt", "r");
+    if (!fp)
+        return;
+
+    Woman *temp;
+    while (1)
+    {
+        temp = (Woman *)malloc(sizeof(Woman));
+        temp->next = NULL;
+        int ret = fscanf(fp, "%[^,],%[^,],%d-%d-%d,%d-%d-%d,%d\n",
+                         temp->id, temp->name,
+                         &temp->dob_day, &temp->dob_month, &temp->dob_year,
+                         &temp->lpd_day, &temp->lpd_month, &temp->lpd_year,
+                         &temp->age);
+        if (ret != 9)
+        {
+            free(temp);
+            break;
+        }
+
+        if (temp->age >= 12 && temp->age <= 35)
+            temp->cycleLength = 28;
+        else if (temp->age >= 36 && temp->age <= 50)
+            temp->cycleLength = 45;
+        else
+            temp->cycleLength = 0;
+
+        if (head == NULL)
+            head = temp;
+        else
+        {
+            Woman *iter = head;
+            while (iter->next != NULL)
+                iter = iter->next;
+            iter->next = temp;
+        }
+    }
+    fclose(fp);
+}
+
+// SAVE WOMEN DATA
+void saveWomenToFile()
+{
+    FILE *fp = fopen("women_data.txt", "w");
+    if (!fp)
+    {
+        printf("Error saving data.\n");
+        return;
+    }
+
+    Woman *temp = head;
+    while (temp != NULL)
+    {
+        fprintf(fp, "%s,%s,%d-%d-%d,%d-%d-%d,%d\n",
+                temp->id, temp->name,
+                temp->dob_day, temp->dob_month, temp->dob_year,
+                temp->lpd_day, temp->lpd_month, temp->lpd_year,
+                temp->age);
+        temp = temp->next;
+    }
+    fclose(fp);
+}
+
+// GENERATE UNIQUE ID
+void generateWomanIDFromDetails(char *id, char *name, int day, int month)
+{
+    char prefix[3];
+    strncpy(prefix, name, 2);
+    prefix[2] = '\0';
+    sprintf(id, "%s%02d%02d", prefix, day, month);
+
+    // Ensure uniqueness
+    Woman *temp;
+    int counter = 1;
+    char newID[20];
+    while (1)
+    {
+        int duplicate = 0;
+        temp = head;
+        while (temp != NULL)
+        {
+            if (strcmp(temp->id, id) == 0) // duplicate found
+            {
+                duplicate = 1;
+                break;
+            }
+            temp = temp->next;
+        }
+        if (!duplicate)
+            break; // unique ID found
+        sprintf(newID, "%s_%d", id, counter++);
+        strcpy(id, newID);
+    }
+}
+
+// WOMAN MENU
+void womanMenu()
+{
+    int choice;
+    while (1)
+    {
+        printf("\n--- Woman Menu ---\n1. Register / Update Info\n2. Check Status\n3. Exit\nEnter choice: ");
+        scanf("%d", &choice);
+        flushInput();
+
+        switch (choice)
+        {
+        case 1:
+            registerWoman();
+            break;
+        case 2:
+            checkWomanStatus();
+            break;
+        case 3:
+            return;
+        default:
+            printf("Invalid choice.\n");
+        }
+    }
+}
+
+// REGISTER WOMAN
+void registerWoman()
+{
+    Woman *w = (Woman *)malloc(sizeof(Woman));
+    w->next = NULL;
+
+    printf("\nEnter your name: ");
+    fgets(w->name, 50, stdin);
+    w->name[strcspn(w->name, "\n")] = '\0';
+    printf("Enter Date of Birth (DD MM YYYY): ");
+    scanf("%d%d%d", &w->dob_day, &w->dob_month, &w->dob_year);
+    flushInput();
+
+    w->age = calculateAge(w->dob_year);
+    generateWomanIDFromDetails(w->id, w->name, w->dob_day, w->dob_month);
+    printf("Generated Unique ID: %s\n", w->id);
+
+    if (w->age >= 12 && w->age <= 35)
+        w->cycleLength = 28;
+    else if (w->age >= 36 && w->age <= 50)
+        w->cycleLength = 45;
+    else
+    {
+        printf("You may be in menopause.\n");
+        free(w);
+        return;
+    }
+
+    printf("Enter Last Period Date (DD MM YYYY): ");
+    scanf("%d%d%d", &w->lpd_day, &w->lpd_month, &w->lpd_year);
+    flushInput();
+
+    calculateNextPeriod(w);
+    ovulationPrediction(w);
+    healthTips();
+
+    int irreg;
+    printf("Do you have irregular periods? (1-Yes,2-No): ");
+    scanf("%d", &irreg);
+    flushInput();
+    if (irreg == 1)
+        pcodCheck();
+
+    if (head == NULL)
+        head = w;
+    else
+    {
+        Woman *temp = head;
+        while (temp->next != NULL)
+            temp = temp->next;
+        temp->next = w;
+    }
+
+    saveWomenToFile();
+    printf("Registered! Share your ID [%s] with your partner for reminders.\n", w->id);
+}
+
+// CHECK WOMAN STATUS
+void checkWomanStatus()
+{
+    char id[20];
+    printf("\nEnter your ID: ");
+    fgets(id, 20, stdin);
+    id[strcspn(id, "\n")] = '\0';
+
+    Woman *temp = head;
+    while (temp != NULL)
+    {
+        if (strcmp(temp->id, id) == 0)
+        {
+            printf("\n--- Woman Status ---\nName: %s\nAge: %d\nLast Period: %02d/%02d/%d\n",
+                   temp->name, temp->age, temp->lpd_day, temp->lpd_month, temp->lpd_year);
+            calculateNextPeriod(temp);
+            ovulationPrediction(temp);
+            healthTips();
+            return;
+        }
+        temp = temp->next;
+    }
+    printf("ID not found.\n");
+}
+
+// MALE MENU
+void manMenu()
+{
+    Man m;
+    printf("\nEnter your name: ");
+    fgets(m.name, 50, stdin);
+    m.name[strcspn(m.name, "\n")] = '\0';
+    printf("Enter your partner's ID: ");
+    fgets(m.partnerID, 20, stdin);
+    m.partnerID[strcspn(m.partnerID, "\n")] = '\0';
+
+    saveManToFile(m);
+
+    Woman *temp = head;
+    while (temp != NULL)
+    {
+        if (strcmp(temp->id, m.partnerID) == 0)
+        {
+            printf("Your partner is: %s\n", temp->name);
+            break;
+        }
+        temp = temp->next;
+    }
+
+    printf("\nWelcome %s!\n", m.name);
+    maleSupportMenu(m.partnerID);
+}
+
+// MALE SUPPORT MENU
+void maleSupportMenu(char partnerID[])
+{
+    int choice;
+    while (1)
+    {
+        printf("\n--- Support Menu ---\n1.View Partner's Period Reminder\n2.Learn About Menstruation\n3.Why Mood Swings Happen\n4.Tips to Relieve Cramps\n5.Food,Water,Rest Guide\n6.Exit\nEnter choice: ");
+        scanf("%d", &choice);
+        flushInput();
+
+        switch (choice)
+        {
+        case 1:
+            viewReminder(partnerID);
+            break;
+        case 2:
+            infoAboutMenstruation();
+            break;
+        case 3:
+            explainMoodSwings();
+            break;
+        case 4:
+            supportTips();
+            break;
+        case 5:
+            dietTips();
+            break;
+        case 6:
+            return;
+        default:
+            printf("Invalid option.\n");
+        }
+    }
+}
+
+// VIEW REMINDER
+void viewReminder(char partnerID[])
+{
+    Woman *temp = head;
+    while (temp != NULL)
+    {
+        if (strcmp(temp->id, partnerID) == 0)
+        {
+            printf("Partner: %s\n", temp->name);
+            calculateNextPeriod(temp);
+            ovulationPrediction(temp);
+            return;
+        }
+        temp = temp->next;
+    }
+    printf("Partner ID not found.\n");
+}
+
+// CALCULATE NEXT PERIOD
+void calculateNextPeriod(Woman *w)
+{
+    int d = w->lpd_day + w->cycleLength;
+    int m = w->lpd_month;
+    int y = w->lpd_year;
+
+    while (d > daysInMonth(m, y))
+    {
+        d -= daysInMonth(m, y);
+        m++;
+        if (m > 12)
+        {
+            m = 1;
+            y++;
+        }
+    }
+    printf("Predicted Next Period: %02d/%02d/%d\n", d, m, y);
+}
+
+// OVULATION PREDICTION
+void ovulationPrediction(Woman *w)
+{
+    int d = w->lpd_day + 14;
+    int m = w->lpd_month;
+    int y = w->lpd_year;
+    while (d > daysInMonth(m, y))
+    {
+        d -= daysInMonth(m, y);
+        m++;
+        if (m > 12)
+        {
+            m = 1;
+            y++;
+        }
+    }
+    printf("Estimated Ovulation: %02d/%02d/%d\n", d, m, y);
+}
+
+// HEALTH TIPS
+void healthTips()
+{
+    printf("\n--- Health Tips ---\n# Food: Leafy greens, fruits, fish\n# Water: 2.5-3 L/day\n# Sleep: 8+ hours\n# Exercise: Light yoga, walking\n# Cramps: Warm water bag, rest\n");
+}
+
+// PCOD CHECK
+void pcodCheck()
+{
+    int weightGain, hairGrowth, acne, irregular;
+    printf("\n--- PCOD Check ---\nAnswer 1=Yes,0=No\n");
+    printf("Sudden weight gain? ");
+    scanf("%d", &weightGain);
+    printf("Excess facial/body hair? ");
+    scanf("%d", &hairGrowth);
+    printf("Severe acne? ");
+    scanf("%d", &acne);
+    printf("Frequent irregular periods? ");
+    scanf("%d", &irregular);
+    if ((weightGain + hairGrowth + acne + irregular) >= 3)
+        printf("-----Possible PCOD/PCOS. Consult a doctor.-----\n");
+    else
+        printf("PCOD unlikely.\n");
+}
+
+// EDUCATION FUNCTIONS
+void infoAboutMenstruation() { printf("\nMonthly shedding of uterus lining; occurs ~28 days; lasts 3-7 days.\n"); }
+void explainMoodSwings() { printf("\nHormonal changes affect serotonin, causing mood swings.\n"); }
+void supportTips() { printf("\n# Be empathetic\n# Hot pad/massage\n# Encourage light activity\n# Help with chores\n"); }
+void dietTips() { printf("\n# Eat greens, fruits, iron-rich foods\n# Avoid junk/caffeine\n# Drink 2.5-3L water/day\n# Sleep 8+ hours\n"); }
